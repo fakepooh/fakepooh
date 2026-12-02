@@ -27,7 +27,7 @@ ITEM = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(pull|
 def api_url(path, **params):
     return API + path + ("?" + urlencode(params) if params else "")
 
-def request(url):
+def request(url, payload=None):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc != "api.github.com":
         raise ValueError("Unexpected API origin")
@@ -36,12 +36,15 @@ def request(url):
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "fakepooh-public-profile",
     }
+    body = json.dumps(payload).encode() if payload is not None else None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
     token = os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
     for attempt in range(3):
         try:
-            with urlopen(Request(url, headers=headers), timeout=45) as response:
+            with urlopen(Request(url, data=body, headers=headers), timeout=45) as response:
                 data = json.load(response)
                 link = response.headers.get("Link", "")
                 match = re.search(r'<([^>]+)>;\s*rel="next"', link)
@@ -82,6 +85,29 @@ def search(query, kind, n=5):
         items.append((match[1] + " #" + match[3], url, safe_text(row.get("title"))))
     return result["total_count"], items
 
+def count_search(query, kind):
+    if "is:public" not in query.split():
+        raise ValueError("Public visibility filter required")
+    if kind == "commits":
+        result, _ = request(api_url("/search/commits", q=query, per_page=1))
+        count = result.get("total_count")
+        if result.get("incomplete_results") or type(count) is not int or count < 0:
+            raise RuntimeError("Incomplete commit search")
+        return count
+    if kind == "discussions":
+        result, _ = request(API + "/graphql", {
+            "query": "query($q: String!) { search(query: $q, type: DISCUSSION, first: 1) { discussionCount } }",
+            "variables": {"q": query},
+        })
+        if result.get("errors"):
+            raise RuntimeError("Discussion search failed")
+        count = (result.get("data") or {}).get("search", {}).get("discussionCount")
+        if type(count) is not int or count < 0:
+            raise RuntimeError("Incomplete discussion search")
+        return count
+    raise ValueError("Unsupported search kind")
+
+
 def advisory_record(row):
     ghsa = row.get("ghsa_id", "")
     if not GHSA.fullmatch(ghsa) or not row.get("published_at"):
@@ -94,6 +120,7 @@ def advisory_record(row):
         "ghsa": "GHSA-" + ghsa[5:].lower(), "cve": row.get("cve_id"),
         "summary": row.get("summary", ""), "severity": row.get("severity", "unknown"),
         "roles": roles, "published": row["published_at"],
+        "type": row.get("type"),
         "withdrawn": bool(row.get("withdrawn_at")),
     }
 
@@ -152,6 +179,8 @@ def refresh_advisories(state, today):
 
 def advisory_section(state):
     records = sorted(state["entries"].values(), key=lambda r: (r["published"], r["ghsa"]), reverse=True)
+    if not records:
+        return []
     complete = all(state["progress"].get(t, {}).get("complete_through") for t in TYPES)
     current = complete and all(not state["progress"][t].get("next") for t in TYPES)
     lines = ["### Security research", ""]
@@ -173,10 +202,12 @@ def advisory_section(state):
         label = "Withdrawn" if r.get("withdrawn") else severity
         lines.append("- " + link(ids, "https://github.com/advisories/" + ghsa) +
                      " · **" + label + "** · " + safe_text(r.get("summary")) + " (" + roles + ")")
-    if records:
-        lines.append("")
-    lines.append(" · ".join(link(label, "https://github.com/advisories?" + urlencode({"query": "type:" + category + " credit:" + USER}))
-                            for label, category in (("Reviewed advisory credits", "reviewed"), ("Unreviewed", "unreviewed"), ("Malware", "malware"))))
+    categories = {r.get("type") for r in records}
+    credit_links = [link(label, "https://github.com/advisories?" + urlencode({"query": "type:" + category + " credit:" + USER}))
+                    for label, category in (("Reviewed advisory credits", "reviewed"), ("Unreviewed advisory credits", "unreviewed"), ("Malware advisory credits", "malware"))
+                    if category in categories]
+    if credit_links:
+        lines += ["", " · ".join(credit_links)]
     if complete:
         lines += ["", "*Global advisory index through " + min(state["progress"][t]["complete_through"] for t in TYPES) + ".*"]
     return lines
@@ -193,35 +224,60 @@ def render(state, metrics):
     pr_count, pr_items = metrics["prs"]
     issues, issue_items = metrics["issues"]
     closed = metrics["closed"][0]
-    reviewed = metrics["reviews"][0]
-    issue_threads = metrics["issue_comments"][0]
-    pr_threads = metrics["pr_comments"][0]
     all_prs = "is:public is:pr" + author
     all_issues = "is:public is:issue" + author
-    lines = advisory_section(state)
-    lines += ["", "### Code contributions", "",
-              "**" + link(str(merged) + (" merged PR" if merged == 1 else " merged PRs"), search_link(pq + " is:merged", "pullrequests")) +
-              "** · " + link(str(pr_count) + " external PRs", search_link(pq, "pullrequests")),
-              ""]
-    if merged_items:
-        lines += ["**Merged contributions**", ""] + recent(merged_items, limit=3) + [""]
-    other = recent(pr_items, exclude={x[1] for x in merged_items}, limit=3)
-    if other:
-        lines += ["**Other recent contributions**", ""] + other + [""]
-    lines += [link("All public PRs", search_link(all_prs, "pullrequests")),
-              "", "### Product quality & feedback", "",
-              "**" + link(str(issues) + " external issues", search_link(iq, "issues")) +
-              "** · " + link(str(closed) + " closed", search_link(iq + " is:closed", "issues")), ""]
-    lines += recent(issue_items, limit=5) + [""]
-    lines += [link("All public issues", search_link(all_issues, "issues")),
-              "", "### Community engagement", "",
-              "- " + link(str(reviewed) + " PRs reviewed", search_link("is:public is:pr reviewed-by:" + USER, "pullrequests")),
-              "- " + link(str(issue_threads) + " issue threads with comments", search_link("is:public is:issue commenter:" + USER, "issues")),
-              "- " + link(str(pr_threads) + " PR threads with comments", search_link("is:public is:pr commenter:" + USER, "pullrequests")),
-              "- " + link("Public commits", search_link("is:public author:" + USER, "commits")) +
-              " · " + link("Public discussions", search_link("is:public author:" + USER, "discussions")),
-              "", "*Automatically refreshed from public GitHub data.*"]
-    return "\n".join(lines)
+    sections = []
+    security = advisory_section(state)
+    if security:
+        sections.append(security)
+    if metrics["all_prs"][0] > 0:
+        code = ["### Code contributions", ""]
+        counts = []
+        if merged:
+            counts.append("**" + link(str(merged) + (" merged PR" if merged == 1 else " merged PRs"), search_link(pq + " is:merged", "pullrequests")) + "**")
+        if pr_count:
+            counts.append(link(str(pr_count) + (" external PR" if pr_count == 1 else " external PRs"), search_link(pq, "pullrequests")))
+        if counts:
+            code += [" · ".join(counts), ""]
+        if merged_items:
+            code += ["**Merged contributions**", ""] + recent(merged_items, limit=3) + [""]
+        other = recent(pr_items, exclude={x[1] for x in merged_items}, limit=3)
+        if other:
+            code += ["**Other recent contributions**", ""] + other + [""]
+        code.append(link("All public PRs", search_link(all_prs, "pullrequests")))
+        sections.append(code)
+    if metrics["all_issues"][0] > 0:
+        quality = ["### Product quality & feedback", ""]
+        counts = []
+        if issues:
+            counts.append("**" + link(str(issues) + (" external issue" if issues == 1 else " external issues"), search_link(iq, "issues")) + "**")
+        if closed:
+            counts.append(link(str(closed) + " closed", search_link(iq + " is:closed", "issues")))
+        if counts:
+            quality += [" · ".join(counts), ""]
+        if issue_items:
+            quality += recent(issue_items, limit=5) + [""]
+        quality.append(link("All public issues", search_link(all_issues, "issues")))
+        sections.append(quality)
+    community = []
+    for key, singular, plural, query, kind in (
+        ("reviews", "PR reviewed", "PRs reviewed", "is:public is:pr reviewed-by:" + USER, "pullrequests"),
+        ("issue_comments", "issue thread with comments", "issue threads with comments", "is:public is:issue commenter:" + USER, "issues"),
+        ("pr_comments", "PR thread with comments", "PR threads with comments", "is:public is:pr commenter:" + USER, "pullrequests"),
+    ):
+        count = metrics[key][0]
+        if count:
+            community.append("- " + link(str(count) + " " + (singular if count == 1 else plural), search_link(query, kind)))
+    activity = [link(label, search_link("is:public author:" + USER, kind))
+                for kind, label in (("commits", "Public commits"), ("discussions", "Public discussions"))
+                if metrics[kind][0] > 0]
+    if activity:
+        community.append("- " + " · ".join(activity))
+    if community:
+        sections.append(["### Community engagement", ""] + community)
+    sections.append(["*Automatically refreshed from public GitHub data.*"])
+    return "\n\n".join("\n".join(section) for section in sections)
+
 
 def replace_section(original, section):
     if original.count(START) != 1 or original.count(END) != 1 or original.index(START) >= original.index(END):
@@ -244,7 +300,11 @@ def main():
         "issue_comments": ("is:public is:issue commenter:" + USER, "issues"),
         "pr_comments": ("is:public is:pr commenter:" + USER, "pullrequests"),
     }
+    queries["all_prs"] = ("is:public is:pr" + author, "pullrequests")
+    queries["all_issues"] = ("is:public is:issue" + author, "issues")
     metrics = {k: search(*q) for k, q in queries.items()}
+    for kind in ("commits", "discussions"):
+        metrics[kind] = (count_search("is:public" + author, kind), [])
     state = refresh_advisories(state, dt.datetime.now(dt.timezone.utc).date().isoformat())
     updated = replace_section(original, render(state, metrics))
     # Write only after successful retrieval and rendering; no false zeros on API failures.

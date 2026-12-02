@@ -40,8 +40,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIsNone(p.advisory_record({**row, "credits": []}))
 
     def test_partial_index_does_not_claim_zero_total(self):
-        self.assertIn("index in progress", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
-        self.assertNotIn("0 verified published disclosures", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
+        self.assertEqual(p.advisory_section({"entries": {}, "progress": {}}), [])
 
     def test_pagination_resume(self):
         row = {"ghsa_id": "GHSA-abcd-efgh-ijkl", "published_at": "2025-01-01",
@@ -65,7 +64,8 @@ class ProfileTests(unittest.TestCase):
             p.replace_section("missing", "new")
 
     def test_render_has_no_fixed_width_or_external_images(self):
-        metrics = {k: (0, []) for k in ("merged", "prs", "issues", "closed", "reviews", "issue_comments", "pr_comments")}
+        metrics = self.zero_metrics()
+        metrics["reviews"] = (1, [])
         rendered = p.render({"entries": {}, "progress": {}}, metrics)
         self.assertNotIn("<table", rendered)
         self.assertNotIn("<img", rendered)
@@ -78,12 +78,17 @@ class ProfileTests(unittest.TestCase):
     def test_security_section_matches_other_sections(self):
         ghsa = "GHSA-abcd-efgh-ijkl"
         row = {"ghsa": ghsa, "summary": "Public disclosure", "severity": "medium",
-               "roles": ["reporter"], "published": "2026-01-01", "withdrawn": False}
+               "roles": ["reporter"], "published": "2026-01-01", "withdrawn": False, "type": "reviewed"}
         rendered = "\n".join(p.advisory_section({"entries": {ghsa: row}, "progress": {}}))
         self.assertIn("**1 verified published disclosure**", rendered)
         self.assertIn("- [" + ghsa + "](https://github.com/advisories/" + ghsa + ") · **Medium**", rendered)
-        for category in p.TYPES:
-            self.assertIn("type%3A" + category + "+credit%3Afakepooh", rendered)
+        self.assertIn("type%3Areviewed+credit%3Afakepooh", rendered)
+        self.assertNotIn("type%3Aunreviewed", rendered)
+        self.assertNotIn("type%3Amalware", rendered)
+        other = {**row, "ghsa": "GHSA-1234-5678-abcd", "type": "unreviewed"}
+        expanded = "\n".join(p.advisory_section({"entries": {ghsa: row, other["ghsa"]: other}, "progress": {}}))
+        self.assertIn("type%3Aunreviewed+credit%3Afakepooh", expanded)
+        self.assertNotIn("type%3Amalware", expanded)
 
     def test_advisory_filter_and_seed(self):
         state = {"entries": {}, "progress": {}}
@@ -97,6 +102,45 @@ class ProfileTests(unittest.TestCase):
             self.assertIn("modified=2000-01-01..2026-12-02", call.args[0])
             self.assertIn("direction=desc", call.args[0])
             self.assertNotIn("&updated=", call.args[0])
+
+    @staticmethod
+    def zero_metrics():
+        return {k: (0, []) for k in ("merged", "prs", "issues", "closed", "reviews", "issue_comments", "pr_comments", "all_prs", "all_issues", "commits", "discussions")}
+
+    def test_zero_sections_hidden_and_positive_sections_restored(self):
+        metrics = self.zero_metrics()
+        empty = p.render({"entries": {}, "progress": {}}, metrics)
+        self.assertNotIn("### ", empty)
+        metrics["all_prs"] = (2, [])
+        metrics["all_issues"] = (1, [])
+        metrics["prs"] = (2, [])
+        metrics["issues"] = (1, [])
+        metrics["commits"] = (1, [])
+        shown = p.render({"entries": {}, "progress": {}}, metrics)
+        self.assertIn("Code contributions", shown)
+        self.assertIn("Product quality & feedback", shown)
+        self.assertIn("Public commits", shown)
+        self.assertNotIn("merged PR", shown)
+        self.assertNotIn("0 closed", shown)
+        self.assertNotIn("Public discussions", shown)
+        self.assertNotIn("PRs reviewed", shown)
+        metrics["discussions"] = (1, [])
+        metrics["reviews"] = (1, [])
+        restored = p.render({"entries": {}, "progress": {}}, metrics)
+        self.assertIn("Public discussions", restored)
+        self.assertIn("1 PR reviewed", restored)
+
+    def test_activity_counts_require_success(self):
+        with patch.object(p, "request", return_value=({"total_count": 0, "incomplete_results": False}, None)):
+            self.assertEqual(p.count_search("is:public author:fakepooh", "commits"), 0)
+        with patch.object(p, "request", return_value=({"incomplete_results": True, "total_count": 0}, None)):
+            with self.assertRaises(RuntimeError):
+                p.count_search("is:public author:fakepooh", "commits")
+        with patch.object(p, "request", return_value=({"data": {"search": {"discussionCount": 1}}}, None)):
+            self.assertEqual(p.count_search("is:public author:fakepooh", "discussions"), 1)
+        with patch.object(p, "request", return_value=({"errors": [{"message": "access denied"}]}, None)):
+            with self.assertRaises(RuntimeError):
+                p.count_search("is:public author:fakepooh", "discussions")
 
 if __name__ == "__main__":
     unittest.main()

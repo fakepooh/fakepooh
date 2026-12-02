@@ -13,7 +13,7 @@ I build engineering organizations and improve the systems that help teams ship r
 
 - [GHSA-4rj4-rcrq-gr92](https://github.com/advisories/GHSA-4rj4-rcrq-gr92) · **Medium** · Safari MCP: JavaScript injection through single-quoted tool arguments \(backslash not escaped\) (Finder)
 
-[Reviewed advisory credits](https://github.com/advisories?query=type%3Areviewed+credit%3Afakepooh) · [Unreviewed](https://github.com/advisories?query=type%3Aunreviewed+credit%3Afakepooh) · [Malware](https://github.com/advisories?query=type%3Amalware+credit%3Afakepooh)
+[Reviewed advisory credits](https://github.com/advisories?query=type%3Areviewed+credit%3Afakepooh)
 
 ### Code contributions
 
@@ -46,7 +46,7 @@ I build engineering organizations and improve the systems that help teams ship r
 - [3 PRs reviewed](https://github.com/search?q=is%3Apublic+is%3Apr+reviewed-by%3Afakepooh&type=pullrequests)
 - [20 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
 - [10 PR threads with comments](https://github.com/search?q=is%3Apublic+is%3Apr+commenter%3Afakepooh&type=pullrequests)
-- [Public commits](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=commits) · [Public discussions](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=discussions)
+- [Public commits](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=commits)
 
 *Automatically refreshed from public GitHub data.*
 <!-- CONTRIBUTIONS:END -->
