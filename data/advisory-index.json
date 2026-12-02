@@ -9,20 +9,21 @@
       ],
       "severity": "medium",
       "summary": "Safari MCP: JavaScript injection through single-quoted tool arguments (backslash not escaped)",
+      "type": "reviewed",
       "withdrawn": false
     }
   },
   "progress": {
     "malware": {
-      "next": "https://api.github.com/advisories?type=malware&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0xMS0wMlQxNjo1ODoyOVrOAAgEoA%3D%3D",
+      "next": "https://api.github.com/advisories?type=malware&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0wOS0xN1QyMDo0Nzo1NFrOAAeb3Q%3D%3D",
       "until": "2026-12-02"
     },
     "reviewed": {
-      "next": "https://api.github.com/advisories?type=reviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0wOS0yMlQyMDozNzowNlrOAAektA%3D%3D",
+      "next": "https://api.github.com/advisories?type=reviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0wNy0xNlQyMToyNTo0N1rOAAWVHQ%3D%3D",
       "until": "2026-12-02"
     },
     "unreviewed": {
-      "next": "https://api.github.com/advisories?type=unreviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0xMS0zMFQxNTozMjowOVrOAAhJXA%3D%3D",
+      "next": "https://api.github.com/advisories?type=unreviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0xMS0yM1QxNTozMzozM1rOAAgQcg%3D%3D",
       "until": "2026-12-02"
     }
   },
