@@ -4,6 +4,8 @@
 
 I build engineering organizations and improve the systems that help teams ship reliable software. My public work focuses on developer tooling, automation, integrations, product quality and responsible security disclosure.
 
+[Connect on LinkedIn](https://www.linkedin.com/in/alexpalei/)
+
 ## Open-source impact
 
 <!-- CONTRIBUTIONS:START -->
