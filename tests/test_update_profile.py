@@ -1,4 +1,3 @@
-import datetime as dt
 import sys
 import unittest
 from pathlib import Path
@@ -41,15 +40,15 @@ class ProfileTests(unittest.TestCase):
         self.assertIsNone(p.advisory_record({**row, "credits": []}))
 
     def test_partial_index_does_not_claim_zero_total(self):
-        self.assertIn("indexing in progress", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
-        self.assertNotIn("0 published advisory credits", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
+        self.assertIn("index in progress", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
+        self.assertNotIn("0 verified published disclosures", "\n".join(p.advisory_section({"entries": {}, "progress": {}})))
 
     def test_pagination_resume(self):
         row = {"ghsa_id": "GHSA-abcd-efgh-ijkl", "published_at": "2025-01-01",
                "credits": [{"user": {"login": "fakepooh"}, "type": "finder"}]}
         nxt = "https://api.github.com/advisories?after=cursor"
         state = {"entries": {}, "progress": {}}
-        with patch.object(p, "PAGE_BUDGET", 1), patch.object(p, "TYPES", ("reviewed",)), \
+        with patch.object(p, "PAGE_BUDGET", 1), patch.object(p, "TYPES", ("reviewed",)), patch.object(p, "SEED_ADVISORIES", ()), \
              patch.object(p, "request", side_effect=[([row], nxt), (row, None), ([], None)]), \
              patch.object(p.time, "sleep"):
             state = p.refresh_advisories(state, "2026-12-01")
@@ -67,12 +66,37 @@ class ProfileTests(unittest.TestCase):
 
     def test_render_has_no_fixed_width_or_external_images(self):
         metrics = {k: (0, []) for k in ("merged", "prs", "issues", "closed", "reviews", "issue_comments", "pr_comments")}
-        rendered = p.render({"entries": {}, "progress": {}}, metrics, [])
+        rendered = p.render({"entries": {}, "progress": {}}, metrics)
         self.assertNotIn("<table", rendered)
         self.assertNotIn("<img", rendered)
         self.assertNotIn("![", rendered)
         self.assertIn("is%3Apublic", rendered)
         self.assertIn("Community engagement", rendered)
+        self.assertNotIn("Public projects", rendered)
+        self.assertNotIn("tab=repositories", rendered)
+
+    def test_security_section_matches_other_sections(self):
+        ghsa = "GHSA-abcd-efgh-ijkl"
+        row = {"ghsa": ghsa, "summary": "Public disclosure", "severity": "medium",
+               "roles": ["reporter"], "published": "2026-01-01", "withdrawn": False}
+        rendered = "\n".join(p.advisory_section({"entries": {ghsa: row}, "progress": {}}))
+        self.assertIn("**1 verified published disclosure**", rendered)
+        self.assertIn("- [" + ghsa + "](https://github.com/advisories/" + ghsa + ") · **Medium**", rendered)
+        for category in p.TYPES:
+            self.assertIn("type%3A" + category + "+credit%3Afakepooh", rendered)
+
+    def test_advisory_filter_and_seed(self):
+        state = {"entries": {}, "progress": {}}
+        seed = {"ghsa_id": p.SEED_ADVISORIES[0], "published_at": "2026-01-01",
+                "credits": [{"user": {"login": p.USER}, "type": "reporter"}]}
+        with patch.object(p, "request", side_effect=[(seed, None), ([], None), ([], None), ([], None)]) as request:
+            p.refresh_advisories(state, "2026-12-02")
+        self.assertIn(seed["ghsa_id"], state["entries"])
+        self.assertIn("/advisories/" + seed["ghsa_id"], request.call_args_list[0].args[0])
+        for call in request.call_args_list[1:]:
+            self.assertIn("modified=2000-01-01..2026-12-02", call.args[0])
+            self.assertIn("direction=desc", call.args[0])
+            self.assertNotIn("&updated=", call.args[0])
 
 if __name__ == "__main__":
     unittest.main()

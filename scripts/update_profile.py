@@ -18,9 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- CONTRIBUTIONS:START -->"
 END = "<!-- CONTRIBUTIONS:END -->"
 TYPES = ("reviewed", "unreviewed", "malware")
-PAGE_BUDGET = 150  # Per advisory category and run; safely resume large backfills.
+PAGE_BUDGET = 30  # Per category; newest first, resume bounded historical backfill.
+INDEX_VERSION = 2
+SEED_ADVISORIES = ("GHSA-4rj4-rcrq-gr92",)  # Known public credit; revalidate via API.
 GHSA = re.compile(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", re.I)
-REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 ITEM = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(pull|issues)/([1-9][0-9]*)")
 
 def api_url(path, **params):
@@ -81,19 +82,6 @@ def search(query, kind, n=5):
         items.append((match[1] + " #" + match[3], url, safe_text(row.get("title"))))
     return result["total_count"], items
 
-def repo_list():
-    url = api_url("/users/" + USER + "/repos", type="owner", sort="updated", direction="desc", per_page=100)
-    rows = []
-    while url:
-        page, url = request(url)
-        for row in page:
-            name = row.get("full_name", "")
-            if (row.get("private") is False and row.get("visibility", "public") == "public"
-                and REPO.fullmatch(name) and name.split("/")[0].lower() == USER
-                and name.lower() != USER + "/" + USER):
-                rows.append(row)
-    return rows
-
 def advisory_record(row):
     ghsa = row.get("ghsa_id", "")
     if not GHSA.fullmatch(ghsa) or not row.get("published_at"):
@@ -117,9 +105,12 @@ def next_advisory_url(url):
 
 def refresh_advisories(state, today):
     entries = state.setdefault("entries", {})
+    if state.get("version") != INDEX_VERSION:
+        state["progress"] = {}  # Discard cursors from the previous incorrect date filter.
+        state["version"] = INDEX_VERSION
     progress = state.setdefault("progress", {})
-    # Revalidate previously credited entries to reflect removed credits and withdrawals.
-    for ghsa in list(entries):
+    # Revalidate previously credited entries and known public seeds.
+    for ghsa in sorted(set(entries) | set(SEED_ADVISORIES)):
         if not GHSA.fullmatch(ghsa):
             raise ValueError("Invalid cached advisory ID")
         try:
@@ -127,13 +118,13 @@ def refresh_advisories(state, today):
         except HTTPError as exc:
             if exc.code != 404:
                 raise
-            entries.pop(ghsa)
+            entries.pop(ghsa, None)
             continue
         record = advisory_record(row)
         if record:
             entries[ghsa] = record
         else:
-            entries.pop(ghsa)
+            entries.pop(ghsa, None)
     for category in TYPES:
         scan = progress.setdefault(category, {})
         if not scan.get("next"):
@@ -142,7 +133,7 @@ def refresh_advisories(state, today):
                      if previous else "2000-01-01")
             scan["until"] = today
             scan["next"] = api_url("/advisories", type=category, sort="updated",
-                                   direction="asc", per_page=100, updated=start + ".." + today)
+                                   direction="desc", per_page=100, modified=start + ".." + today)
         for _ in range(PAGE_BUDGET):
             rows, nxt = request(next_advisory_url(scan["next"]))
             if not isinstance(rows, list):
@@ -164,32 +155,36 @@ def advisory_section(state):
     complete = all(state["progress"].get(t, {}).get("complete_through") for t in TYPES)
     current = complete and all(not state["progress"][t].get("next") for t in TYPES)
     lines = ["### Security research", ""]
+    count = len(records)
+    noun = "disclosure" if count == 1 else "disclosures"
     if complete:
-        lines.append("**" + str(len(records)) + " published advisory credits**" + ("" if current else " (index update in progress)"))
-        lines.append("Global advisory index through " + min(state["progress"][t]["complete_through"] for t in TYPES) + ".")
+        lines.append("**" + str(count) + " verified published " + noun + "**" +
+                     ("" if current else " · Advisory index update in progress."))
     elif records:
-        lines.append("**" + str(len(records)) + " verified advisory credits found so far** · Historical indexing in progress.")
+        lines.append("**" + str(count) + " verified published " + noun + "** · Advisory index in progress.")
     else:
-        lines.append("Historical advisory indexing in progress. Browse the live credit lists below.")
+        lines.append("Advisory index in progress. Verified disclosures will appear here.")
     lines.append("")
     for r in records[:6]:
         ghsa = r["ghsa"]
         ids = ghsa + (" · " + safe_text(r["cve"]) if r.get("cve") else "")
         severity = safe_text(str(r.get("severity") or "unknown").capitalize())
-        roles = ", ".join(safe_text(role.replace("_", " ").replace("-", " ")) for role in r["roles"])
+        roles = ", ".join(safe_text(role.replace("_", " ").replace("-", " ").capitalize()) for role in r["roles"])
         label = "Withdrawn" if r.get("withdrawn") else severity
-        lines.append("- " + link(ids, "https://github.com/advisories/" + ghsa) + " · **" + label + "** · " + roles)
-        lines.append("  " + safe_text(r.get("summary")))
+        lines.append("- " + link(ids, "https://github.com/advisories/" + ghsa) +
+                     " · **" + label + "** · " + safe_text(r.get("summary")) + " (" + roles + ")")
     if records:
         lines.append("")
-    lines.append(" · ".join(link(label, "https://github.com/advisories?" + urlencode({"query": prefix + "credit:" + USER}))
-                            for label, prefix in (("Reviewed advisories", ""), ("Unreviewed", "type:unreviewed "), ("Malware", "type:malware "))))
+    lines.append(" · ".join(link(label, "https://github.com/advisories?" + urlencode({"query": "type:" + category + " credit:" + USER}))
+                            for label, category in (("Reviewed advisory credits", "reviewed"), ("Unreviewed", "unreviewed"), ("Malware", "malware"))))
+    if complete:
+        lines += ["", "*Global advisory index through " + min(state["progress"][t]["complete_through"] for t in TYPES) + ".*"]
     return lines
 
 def recent(items, exclude=(), limit=4):
     return ["- " + link(label, url) + " · " + title for label, url, title in items if url not in exclude][:limit]
 
-def render(state, metrics, repos):
+def render(state, metrics):
     external = "is:public -user:" + USER
     author = " author:" + USER
     pq = external + " is:pr" + author
@@ -205,7 +200,7 @@ def render(state, metrics, repos):
     all_issues = "is:public is:issue" + author
     lines = advisory_section(state)
     lines += ["", "### Code contributions", "",
-              "**" + link(str(merged) + " merged PRs", search_link(pq + " is:merged", "pullrequests")) +
+              "**" + link(str(merged) + (" merged PR" if merged == 1 else " merged PRs"), search_link(pq + " is:merged", "pullrequests")) +
               "** · " + link(str(pr_count) + " external PRs", search_link(pq, "pullrequests")),
               ""]
     if merged_items:
@@ -213,25 +208,18 @@ def render(state, metrics, repos):
     other = recent(pr_items, exclude={x[1] for x in merged_items}, limit=3)
     if other:
         lines += ["**Other recent contributions**", ""] + other + [""]
-    lines += [link("All public PRs (including my repositories)", search_link(all_prs, "pullrequests")),
+    lines += [link("All public PRs", search_link(all_prs, "pullrequests")),
               "", "### Product quality & feedback", "",
               "**" + link(str(issues) + " external issues", search_link(iq, "issues")) +
               "** · " + link(str(closed) + " closed", search_link(iq + " is:closed", "issues")), ""]
     lines += recent(issue_items, limit=5) + [""]
-    lines += [link("All public issues (including my repositories)", search_link(all_issues, "issues")),
+    lines += [link("All public issues", search_link(all_issues, "issues")),
               "", "### Community engagement", "",
               "- " + link(str(reviewed) + " PRs reviewed", search_link("is:public is:pr reviewed-by:" + USER, "pullrequests")),
               "- " + link(str(issue_threads) + " issue threads with comments", search_link("is:public is:issue commenter:" + USER, "issues")),
               "- " + link(str(pr_threads) + " PR threads with comments", search_link("is:public is:pr commenter:" + USER, "pullrequests")),
               "- " + link("Public commits", search_link("is:public author:" + USER, "commits")) +
               " · " + link("Public discussions", search_link("is:public author:" + USER, "discussions")),
-              "", "### Public projects", ""]
-    own = [r for r in repos if not r.get("fork") and not r.get("archived")]
-    for r in own[:5]:
-        name = r["full_name"]
-        details = " · ".join(x for x in (safe_text(r.get("language")), safe_text(r.get("description"))) if x)
-        lines.append("- **" + link(safe_text(name.split("/")[1]), "https://github.com/" + name) + "**" + (" · " + details if details else ""))
-    lines += ["", link("All public repositories & forks (" + str(len(repos)) + ")", "https://github.com/" + USER + "?tab=repositories&type=public"),
               "", "*Automatically refreshed from public GitHub data.*"]
     return "\n".join(lines)
 
@@ -257,9 +245,8 @@ def main():
         "pr_comments": ("is:public is:pr commenter:" + USER, "pullrequests"),
     }
     metrics = {k: search(*q) for k, q in queries.items()}
-    repos = repo_list()
     state = refresh_advisories(state, dt.datetime.now(dt.timezone.utc).date().isoformat())
-    updated = replace_section(original, render(state, metrics, repos))
+    updated = replace_section(original, render(state, metrics))
     # Write only after successful retrieval and rendering; no false zeros on API failures.
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
