@@ -1,0 +1,70 @@
+name: Verify public profile links in Chrome
+
+on:
+  push:
+    branches: [verify-public-links]
+    paths: ['.github/workflows/verify-public-links.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open public GitHub links without authentication
+        shell: bash
+        run: |
+          chromedriver --port=9515 --allowed-ips=127.0.0.1 >/tmp/chromedriver.log 2>&1 &
+          python3 - <<'PY'
+          import json, time, urllib.request, urllib.error
+          BASE = "http://127.0.0.1:9515"
+          def cmd(method, path, body=None):
+              req=urllib.request.Request(BASE+path, data=None if body is None else json.dumps(body).encode(), headers={"Content-Type":"application/json"}, method=method)
+              with urllib.request.urlopen(req, timeout=40) as res:
+                  return json.load(res)["value"]
+          for i in range(30):
+              try:
+                  cmd("GET","/status")
+                  break
+              except OSError:
+                  time.sleep(0.2)
+          sess=cmd("POST","/session",{"capabilities":{"alwaysMatch":{"browserName":"chrome","pageLoadStrategy":"eager","goog:chromeOptions":{"args":["--headless=new","--no-sandbox","--disable-dev-shm-usage","--window-size=1280,900"]},"goog:loggingPrefs":{"performance":"ALL"}}}})["sessionId"]
+          s="/session/"+sess
+          cmd("POST",s+"/timeouts",{"pageLoad":22000,"script":10000})
+          urls=[
+              ("reviewed","https://github.com/advisories?query=type%3Areviewed%20credit%3Afakepooh"),
+              ("unreviewed","https://github.com/advisories?query=type%3Aunreviewed%20credit%3Afakepooh"),
+              ("malware","https://github.com/advisories?query=type%3Amalware%20credit%3Afakepooh"),
+              ("commits","https://github.com/search?q=is%3Apublic%20author%3Afakepooh&type=commits"),
+              ("discussions","https://github.com/search?q=is%3Apublic%20author%3Afakepooh&type=discussions"),
+              ("advisory","https://github.com/advisories/GHSA-4rj4-rcrq-gr92")]
+          failed=[]
+          try:
+              for label,url in urls:
+                  try:
+                      cmd("POST",s+"/log",{"type":"performance"})
+                      cmd("POST",s+"/url",{"url":url})
+                      time.sleep(2)
+                      page=cmd("POST",s+"/execute/sync",{"script":"return {title:document.title,url:location.href,text:(document.querySelector('main')||document.body).innerText.slice(0,3500),inputs:Array.from(document.querySelectorAll('input')).map(x=>x.value).filter(x=>x.includes('fakepooh')).slice(0,3)}","args":[]})
+                      logs=cmd("POST",s+"/log",{"type":"performance"})
+                      docs=[]
+                      for row in logs:
+                          msg=json.loads(row["message"])["message"]
+                          if msg["method"]=="Network.responseReceived" and msg["params"]["type"]=="Document":
+                              response=msg["params"]["response"]
+                              docs.append({"status":response["status"],"url":response["url"]})
+                      print("BROWSER_RESULT",label,json.dumps({"documents":docs,"page":page},ensure_ascii=False),flush=True)
+                      body=page["text"].lower()
+                      if not docs or docs[-1]["status"]!=200 or "/login" in page["url"] or "you must be signed in" in body or "too many requests" in body or "sign in to search" in body:
+                          failed.append(label)
+                  except Exception as exc:
+                      print("BROWSER_ERROR",label,str(exc),flush=True)
+                      failed.append(label)
+          finally:
+              cmd("DELETE",s)
+          print("Blocked or unsuccessful navigations:",failed)
+          if failed: raise SystemExit(1)
+          PY
