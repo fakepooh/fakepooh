@@ -103,7 +103,7 @@ def advisory_record(row):
     if not roles:
         return None
     return {
-        "ghsa": ghsa.upper(), "cve": row.get("cve_id"),
+        "ghsa": "GHSA-" + ghsa[5:].lower(), "cve": row.get("cve_id"),
         "summary": row.get("summary", ""), "severity": row.get("severity", "unknown"),
         "roles": roles, "published": row["published_at"],
         "withdrawn": bool(row.get("withdrawn_at")),
@@ -166,6 +166,7 @@ def advisory_section(state):
     lines = ["### Security research", ""]
     if complete:
         lines.append("**" + str(len(records)) + " published advisory credits**" + ("" if current else " (index update in progress)"))
+        lines.append("Global advisory index through " + min(state["progress"][t]["complete_through"] for t in TYPES) + ".")
     elif records:
         lines.append("**" + str(len(records)) + " verified advisory credits found so far** · Historical indexing in progress.")
     else:
@@ -208,7 +209,7 @@ def render(state, metrics, repos):
               "** · " + link(str(pr_count) + " external PRs", search_link(pq, "pullrequests")),
               ""]
     if merged_items:
-        lines += ["**Recently merged**", ""] + recent(merged_items, limit=3) + [""]
+        lines += ["**Merged contributions**", ""] + recent(merged_items, limit=3) + [""]
     other = recent(pr_items, exclude={x[1] for x in merged_items}, limit=3)
     if other:
         lines += ["**Other recent contributions**", ""] + other + [""]
