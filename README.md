@@ -19,15 +19,16 @@ I build engineering organizations and improve the systems that help teams ship r
 
 ### Code contributions
 
-**[1 merged PR](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [2 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
+**[2 merged PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [3 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
 
 **Merged contributions**
 
+- [vorssaint/vorssaint-utils #4294](https://github.com/vorssaint/vorssaint-utils/pull/4294) · feat\(recorder\): add audio-only recording
 - [steipete/CodexBar #5102](https://github.com/steipete/CodexBar/pull/5102) · feat\(notion\): support Standard, Select and Notion Credits
 
 **Other recent contributions**
 
-- [vorssaint/vorssaint-utils #4294](https://github.com/vorssaint/vorssaint-utils/pull/4294) · feat\(recorder\): add audio-only recording
+- [eibenp/homebridge-gree-airconditioner #56](https://github.com/eibenp/homebridge-gree-airconditioner/pull/56) · Add optional GREE HomeKit controls and recover UDP sessions
 
 [All public PRs](https://github.com/search?q=is%3Apublic+is%3Apr+author%3Afakepooh&type=pullrequests)
 
