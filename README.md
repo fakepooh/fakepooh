@@ -19,7 +19,7 @@ I build engineering organizations and improve the systems that help teams ship r
 
 ### Code contributions
 
-**[2 merged PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [3 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
+**[2 merged PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [4 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
 
 **Merged contributions**
 
@@ -28,26 +28,27 @@ I build engineering organizations and improve the systems that help teams ship r
 
 **Other recent contributions**
 
+- [vorssaint/vorssaint-utils #4903](https://github.com/vorssaint/vorssaint-utils/pull/4903) · feat\(recorder\): expose audio-only recording in capture menu and shortcuts
 - [eibenp/homebridge-gree-airconditioner #56](https://github.com/eibenp/homebridge-gree-airconditioner/pull/56) · Add optional GREE HomeKit controls and recover UDP sessions
 
 [All public PRs](https://github.com/search?q=is%3Apublic+is%3Apr+author%3Afakepooh&type=pullrequests)
 
 ### Product quality & feedback
 
-**[14 external issues](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Aissue+author%3Afakepooh&type=issues)** · [8 closed](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Aissue+author%3Afakepooh+is%3Aclosed&type=issues)
+**[15 external issues](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Aissue+author%3Afakepooh&type=issues)** · [8 closed](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Aissue+author%3Afakepooh+is%3Aclosed&type=issues)
 
+- [openai/codex #66654](https://github.com/openai/codex/issues/66654) · \[Codex Desktop\]\[MCP\] Hosted resource reads lose originating account scope: -32002 Unknown resource for PDF resource links
 - [openai/codex #65031](https://github.com/openai/codex/issues/65031) · \[macOS\]\[Work\] Current DOCX attachment silently replaced by an unrelated document until screenshot-based correction
 - [openai/codex #62321](https://github.com/openai/codex/issues/62321) · \[macOS Desktop\]\[Regression\] Drag-and-drop of large local audio files is blocked by 37.5 MiB attachment limit in This computer mode
 - [achiya-automation/safari-mcp #187](https://github.com/achiya-automation/safari-mcp/issues/187) · safari\_snapshot prunes visible descendants of display:contents wrappers \(empty full-page snapshot\)
 - [vorssaint/vorssaint-utils #2793](https://github.com/vorssaint/vorssaint-utils/issues/2793) · Volume Mixer: short Caramba Switcher Pro sounds never appear as an adjustable app
-- [steipete/CodexBar #4282](https://github.com/steipete/CodexBar/issues/4282) · Notion AI: support multiple accounts/workspaces simultaneously
 
 [All public issues](https://github.com/search?q=is%3Apublic+is%3Aissue+author%3Afakepooh&type=issues)
 
 ### Community engagement
 
 - [3 PRs reviewed](https://github.com/search?q=is%3Apublic+is%3Apr+reviewed-by%3Afakepooh&type=pullrequests)
-- [20 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
+- [22 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
 - [10 PR threads with comments](https://github.com/search?q=is%3Apublic+is%3Apr+commenter%3Afakepooh&type=pullrequests)
 - [Public commits](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=commits)
 
