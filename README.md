@@ -48,7 +48,7 @@ I build engineering organizations and improve the systems that help teams ship r
 ### Community engagement
 
 - [3 PRs reviewed](https://github.com/search?q=is%3Apublic+is%3Apr+reviewed-by%3Afakepooh&type=pullrequests)
-- [22 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
+- [23 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
 - [10 PR threads with comments](https://github.com/search?q=is%3Apublic+is%3Apr+commenter%3Afakepooh&type=pullrequests)
 - [Public commits](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=commits)
 
