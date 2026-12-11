@@ -15,15 +15,15 @@
   },
   "progress": {
     "malware": {
-      "next": "https://api.github.com/advisories?type=malware&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0wOS0xM1QyMDoxMzozOVrOAAdHFw%3D%3D",
+      "next": "https://api.github.com/advisories?type=malware&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0wOS0xM1QwNTowNjo0MFrOAAc7KA%3D%3D",
       "until": "2026-12-02"
     },
     "reviewed": {
-      "next": "https://api.github.com/advisories?type=reviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNC0wNS0wM1QwNTowMjozNVrOAAFGxw%3D%3D",
+      "next": "https://api.github.com/advisories?type=reviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyMy0xMi0xNFQxMDowMzo1OVrOAAJfDA%3D%3D",
       "until": "2026-12-02"
     },
     "unreviewed": {
-      "next": "https://api.github.com/advisories?type=unreviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0xMC0yNlQwMzozMToyN1rOAAZT4A%3D%3D",
+      "next": "https://api.github.com/advisories?type=unreviewed&sort=updated&direction=desc&per_page=100&modified=2000-01-01..2026-12-02&after=Y3Vyc29yOnYyOpK0MjAyNi0xMC0xOVQyMTozNTozOVrOAAX8jw%3D%3D",
       "until": "2026-12-02"
     }
   },
