@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Refresh the public profile with GitHub's documented REST APIs."""
-import datetime as dt
 import html
 from http.client import IncompleteRead
 import json
@@ -13,6 +12,7 @@ import unicodedata
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
+from public_web import PublicBrowser, discover_advisories, verify_links
 
 USER = "fakepooh"
 API = "https://api.github.com"
@@ -20,9 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 START = "<!-- CONTRIBUTIONS:START -->"
 END = "<!-- CONTRIBUTIONS:END -->"
 TYPES = ("reviewed", "unreviewed", "malware")
-PAGE_BUDGET = 30  # Per category; newest first, resume bounded historical backfill.
-INDEX_VERSION = 2
-SEED_ADVISORIES = ("GHSA-4rj4-rcrq-gr92",)  # Known public credit; revalidate via API.
+INDEX_VERSION = 3
 GHSA = re.compile(r"GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}", re.I)
 ITEM = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(pull|issues)/([1-9][0-9]*)")
 
@@ -164,75 +162,43 @@ def advisory_record(row):
         "withdrawn": bool(row.get("withdrawn_at")),
     }
 
-def next_advisory_url(url):
-    parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.netloc != "api.github.com" or parsed.path != "/advisories":
-        raise ValueError("Unexpected advisory pagination URL")
-    return url
-
-def refresh_advisories(state, today):
-    entries = state.setdefault("entries", {})
-    if state.get("version") != INDEX_VERSION:
-        state["progress"] = {}  # Discard cursors from the previous incorrect date filter.
-        state["version"] = INDEX_VERSION
-    progress = state.setdefault("progress", {})
-    # Revalidate previously credited entries and known public seeds.
-    for ghsa in sorted(set(entries) | set(SEED_ADVISORIES)):
+def refresh_advisories(state, browser):
+    discovered = {}
+    for category in TYPES:
+        for ghsa in discover_advisories(browser, category, USER):
+            if ghsa in discovered:
+                raise RuntimeError("Advisory search returned conflicting categories")
+            discovered[ghsa] = category
+    entries = {}
+    for ghsa in sorted(set(discovered) | set(state.get("entries", {}))):
         if not GHSA.fullmatch(ghsa):
             raise ValueError("Invalid cached advisory ID")
         try:
             row, _ = request(api_url("/advisories/" + ghsa))
         except HTTPError as exc:
-            if exc.code != 404:
+            if exc.code != 404 or ghsa in discovered:
                 raise
-            entries.pop(ghsa, None)
             continue
         record = advisory_record(row)
+        if ghsa in discovered:
+            if not record or record["ghsa"] != ghsa or record["type"] != discovered[ghsa]:
+                raise RuntimeError("Advisory credit search disagrees with public API: " + ghsa)
+        elif record and not record["withdrawn"]:
+            raise RuntimeError("Previously verified credit missing from advisory search: " + ghsa)
         if record:
             entries[ghsa] = record
-        else:
-            entries.pop(ghsa, None)
-    for category in TYPES:
-        scan = progress.setdefault(category, {})
-        if not scan.get("next"):
-            previous = scan.get("complete_through")
-            start = ((dt.date.fromisoformat(previous) - dt.timedelta(days=2)).isoformat()
-                     if previous else "2000-01-01")
-            scan["until"] = today
-            scan["next"] = api_url("/advisories", type=category, sort="updated",
-                                   direction="desc", per_page=100, modified=start + ".." + today)
-        for _ in range(PAGE_BUDGET):
-            rows, nxt = request(next_advisory_url(scan["next"]))
-            if not isinstance(rows, list):
-                raise ValueError("Unexpected advisory response")
-            for row in rows:
-                record = advisory_record(row)
-                if record:
-                    entries[record["ghsa"]] = record
-            scan["next"] = next_advisory_url(nxt) if nxt else None
-            if not nxt:
-                scan["complete_through"] = scan["until"]
-                break
-            time.sleep(0.10)
-        print(category + ": " + ("backfill/update pending" if scan["next"] else "scan complete"))
-    return state
+    print(f"Advisory credit search: {len(entries)} verified disclosures", flush=True)
+    return {"version": INDEX_VERSION, "entries": entries}
+
 
 def advisory_section(state):
     records = sorted(state["entries"].values(), key=lambda r: (r["published"], r["ghsa"]), reverse=True)
     if not records:
         return []
-    complete = all(state["progress"].get(t, {}).get("complete_through") for t in TYPES)
-    current = complete and all(not state["progress"][t].get("next") for t in TYPES)
     lines = ["### Security research", ""]
     count = len(records)
     noun = "disclosure" if count == 1 else "disclosures"
-    if complete:
-        lines.append("**" + str(count) + " verified published " + noun + "**" +
-                     ("" if current else " · Advisory index update in progress."))
-    elif records:
-        lines.append("**" + str(count) + " verified published " + noun + "** · Advisory index in progress.")
-    else:
-        lines.append("Advisory index in progress. Verified disclosures will appear here.")
+    lines.append("**" + str(count) + " verified published " + noun + "**")
     lines.append("")
     for r in records[:6]:
         ghsa = r["ghsa"]
@@ -248,8 +214,6 @@ def advisory_section(state):
                     if category in categories]
     if credit_links:
         lines += ["", " · ".join(credit_links)]
-    if complete:
-        lines += ["", "*Global advisory index through " + min(state["progress"][t]["complete_through"] for t in TYPES) + ".*"]
     return lines
 
 def recent(items, exclude=(), limit=4):
@@ -328,7 +292,7 @@ def main():
     readme = ROOT / "README.md"
     original = readme.read_text(encoding="utf-8")
     index = ROOT / "data" / "advisory-index.json"
-    state = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {"entries": {}, "progress": {}}
+    state = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {"entries": {}}
     external = "is:public -user:" + USER
     author = " author:" + USER
     queries = {
@@ -345,8 +309,10 @@ def main():
     metrics = {k: search(*q) for k, q in queries.items()}
     for kind in ("commits", "discussions"):
         metrics[kind] = (count_search("is:public" + author, kind), [])
-    state = refresh_advisories(state, dt.datetime.now(dt.timezone.utc).date().isoformat())
-    updated = replace_section(original, render(state, metrics))
+    with PublicBrowser() as browser:
+        state = refresh_advisories(state, browser)
+        updated = replace_section(original, render(state, metrics))
+        verify_links(browser, original, updated)
     # Write only after successful retrieval and rendering; no false zeros on API failures.
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")

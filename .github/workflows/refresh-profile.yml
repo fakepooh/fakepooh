@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'scripts/update_profile.py'
+      - 'scripts/**'
       - 'tests/**'
       - '.github/workflows/refresh-profile.yml'
 
@@ -31,7 +31,7 @@ jobs:
           ref: main
       - name: Test profile generator
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
-      - name: Fetch and render public contributions
+      - name: Fetch contributions and validate current README links
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/update_profile.py
@@ -46,3 +46,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Refresh public contribution profile"
           git push origin HEAD:main
+      - name: Remove obsolete diagnostic branch
+        run: |
+          obsolete="$(git ls-remote --heads origin refs/heads/verify-public-links | cut -f1)"
+          if [ -z "$obsolete" ]; then
+            echo "Diagnostic branch already absent."
+          elif [ "$obsolete" = "cba13d124e7ee04eadd2603b4dcc01c19981ef37" ]; then
+            git push --force-with-lease=refs/heads/verify-public-links:cba13d124e7ee04eadd2603b4dcc01c19981ef37 origin :refs/heads/verify-public-links
+          else
+            echo "::warning::Diagnostic branch changed; not deleting."
+          fi
