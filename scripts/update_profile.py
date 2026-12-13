@@ -2,15 +2,17 @@
 """Refresh the public profile with GitHub's documented REST APIs."""
 import datetime as dt
 import html
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path
 import re
+import ssl
 import time
 import unicodedata
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 USER = "fakepooh"
 API = "https://api.github.com"
@@ -27,6 +29,39 @@ ITEM = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(pull|
 def api_url(path, **params):
     return API + path + ("?" + urlencode(params) if params else "")
 
+REQUEST_ATTEMPTS = 5
+MAX_RETRY_DELAY = 120
+
+
+def retry_delay(exc, attempt):
+    delay = 2 ** (attempt + 1)
+    if isinstance(exc, HTTPError):
+        headers = exc.headers or {}
+        retry_after = headers.get("Retry-After")
+        exhausted = headers.get("X-RateLimit-Remaining") == "0"
+        limited = exc.code == 429
+        if exc.code == 403:
+            limited = bool(retry_after or exhausted)
+            if not limited:
+                # A permission failure must not be retried as a rate limit.
+                limited = b"rate limit" in exc.read(8192).lower()
+        if not limited and exc.code not in (500, 502, 503, 504):
+            return None
+        try:
+            if retry_after:
+                delay = max(delay, int(retry_after))
+            if limited and exhausted:
+                reset = headers.get("X-RateLimit-Reset")
+                delay = max(delay, int(reset) - int(time.time()) + 1 if reset else 60)
+            elif limited and not retry_after:
+                delay = max(delay, 60 * 2 ** attempt)
+        except (ValueError, TypeError):
+            return None
+    elif isinstance(exc, URLError) and isinstance(exc.reason, ssl.SSLCertVerificationError):
+        return None
+    return delay if delay <= MAX_RETRY_DELAY else None
+
+
 def request(url, payload=None):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.netloc != "api.github.com":
@@ -42,17 +77,22 @@ def request(url, payload=None):
     token = os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = "Bearer " + token
-    for attempt in range(3):
+    for attempt in range(REQUEST_ATTEMPTS):
         try:
             with urlopen(Request(url, data=body, headers=headers), timeout=45) as response:
                 data = json.load(response)
                 link = response.headers.get("Link", "")
                 match = re.search(r'<([^>]+)>;\s*rel="next"', link)
                 return data, match.group(1) if match else None
-        except HTTPError as exc:
-            if exc.code not in (429, 500, 502, 503, 504) or attempt == 2:
+        except (HTTPError, URLError, ConnectionError, TimeoutError, IncompleteRead) as exc:
+            if attempt == REQUEST_ATTEMPTS - 1:
                 raise
-            time.sleep(min(60, max(2 ** attempt, int(exc.headers.get("Retry-After", "0")))))
+            delay = retry_delay(exc, attempt)
+            if delay is None:
+                raise
+            reason = "HTTP " + str(exc.code) if isinstance(exc, HTTPError) else type(exc).__name__
+            print(f"GitHub API {parsed.path}: {reason}; retry {attempt + 1}/{REQUEST_ATTEMPTS - 1} in {delay}s", flush=True)
+            time.sleep(delay)
     raise RuntimeError("API request did not complete")
 
 def safe_text(value, limit=135):

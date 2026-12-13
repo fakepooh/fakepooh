@@ -1,3 +1,6 @@
+from http.client import RemoteDisconnected, IncompleteRead
+from io import BytesIO
+from urllib.error import HTTPError, URLError
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +10,67 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import update_profile as p
 
 class ProfileTests(unittest.TestCase):
+    @staticmethod
+    def response():
+        result = BytesIO(b'{"ok": true}')
+        result.headers = {}
+        return result
+
+    @staticmethod
+    def http_error(code, headers=None, body=b""):
+        return HTTPError(p.API + "/advisories", code, "Test error", headers or {}, BytesIO(body))
+
+    def test_retry_remote_disconnect_and_timeout(self):
+        for error in (RemoteDisconnected("closed"), TimeoutError("timeout"),
+                      URLError("temporary network failure"), IncompleteRead(b"x")):
+            with self.subTest(error=type(error).__name__), \
+                 patch.object(p, "urlopen", side_effect=[error, self.response()]) as request, \
+                 patch.object(p.time, "sleep") as sleep:
+                self.assertEqual(p.request(p.API + "/advisories"), ({"ok": True}, None))
+                self.assertEqual(request.call_count, 2)
+                sleep.assert_called_once_with(2)
+
+    def test_retry_rate_limit_403_and_429(self):
+        cases = [
+            (self.http_error(403, body=b'{"message":"secondary rate limit"}'), 60),
+            (self.http_error(429, {"Retry-After": "17"}), 17),
+            (self.http_error(403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1010"}), 11),
+        ]
+        for error, delay in cases:
+            with self.subTest(code=error.code, delay=delay), \
+                 patch.object(p, "urlopen", side_effect=[error, self.response()]) as request, \
+                 patch.object(p.time, "time", return_value=1000), \
+                 patch.object(p.time, "sleep") as sleep:
+                self.assertEqual(p.request(p.API + "/advisories"), ({"ok": True}, None))
+                self.assertEqual(request.call_count, 2)
+                sleep.assert_called_once_with(delay)
+
+    def test_retry_server_error(self):
+        with patch.object(p, "urlopen", side_effect=[self.http_error(503), self.response()]), \
+             patch.object(p.time, "sleep") as sleep:
+            self.assertEqual(p.request(p.API + "/advisories"), ({"ok": True}, None))
+            sleep.assert_called_once_with(2)
+
+    def test_permanent_http_error_and_long_rate_limit_fail_fast(self):
+        for error in (self.http_error(403, body=b'{"message":"Resource not accessible"}'),
+                      self.http_error(401), self.http_error(404),
+                      self.http_error(429, {"Retry-After": "600"})):
+            with self.subTest(code=error.code), \
+                 patch.object(p, "urlopen", side_effect=error) as request, \
+                 patch.object(p.time, "sleep") as sleep:
+                with self.assertRaises(HTTPError):
+                    p.request(p.API + "/advisories")
+                request.assert_called_once()
+                sleep.assert_not_called()
+
+    def test_retry_exhaustion_remains_failure(self):
+        with patch.object(p, "urlopen", side_effect=RemoteDisconnected("closed")) as request, \
+             patch.object(p.time, "sleep") as sleep:
+            with self.assertRaises(RemoteDisconnected):
+                p.request(p.API + "/advisories")
+            self.assertEqual(request.call_count, p.REQUEST_ATTEMPTS)
+            self.assertEqual(sleep.call_count, p.REQUEST_ATTEMPTS - 1)
+
     def test_public_filter_required(self):
         with self.assertRaises(ValueError):
             p.search("author:fakepooh is:pr", "pullrequests")
