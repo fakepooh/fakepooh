@@ -11,7 +11,7 @@ I build engineering organizations and improve the systems that help teams ship r
 <!-- CONTRIBUTIONS:START -->
 ### Security research
 
-**1 verified published disclosure** · Advisory index in progress.
+**1 verified published disclosure**
 
 - [GHSA-4rj4-rcrq-gr92](https://github.com/advisories/GHSA-4rj4-rcrq-gr92) · **Medium** · Safari MCP: JavaScript injection through single-quoted tool arguments \(backslash not escaped\) (Finder)
 
