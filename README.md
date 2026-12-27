@@ -19,7 +19,7 @@ I build engineering organizations and improve the systems that help teams ship r
 
 ### Code contributions
 
-**[2 merged PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [4 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
+**[2 merged PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh+is%3Amerged&type=pullrequests)** · [5 external PRs](https://github.com/search?q=is%3Apublic+-user%3Afakepooh+is%3Apr+author%3Afakepooh&type=pullrequests)
 
 **Merged contributions**
 
@@ -28,6 +28,7 @@ I build engineering organizations and improve the systems that help teams ship r
 
 **Other recent contributions**
 
+- [mobile-next/mobilecli #755](https://github.com/mobile-next/mobilecli/pull/755) · feat\(ios\): discover and control Wi-Fi-only iPhones over CoreDevice
 - [vorssaint/vorssaint-utils #4903](https://github.com/vorssaint/vorssaint-utils/pull/4903) · feat\(recorder\): expose audio-only recording in capture menu and shortcuts
 - [eibenp/homebridge-gree-airconditioner #56](https://github.com/eibenp/homebridge-gree-airconditioner/pull/56) · Add optional GREE HomeKit controls and recover UDP sessions
 
@@ -49,7 +50,7 @@ I build engineering organizations and improve the systems that help teams ship r
 
 - [3 PRs reviewed](https://github.com/search?q=is%3Apublic+is%3Apr+reviewed-by%3Afakepooh&type=pullrequests)
 - [25 issue threads with comments](https://github.com/search?q=is%3Apublic+is%3Aissue+commenter%3Afakepooh&type=issues)
-- [10 PR threads with comments](https://github.com/search?q=is%3Apublic+is%3Apr+commenter%3Afakepooh&type=pullrequests)
+- [11 PR threads with comments](https://github.com/search?q=is%3Apublic+is%3Apr+commenter%3Afakepooh&type=pullrequests)
 - [Public commits](https://github.com/search?q=is%3Apublic+author%3Afakepooh&type=commits)
 
 *Automatically refreshed from public GitHub data.*
